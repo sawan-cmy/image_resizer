@@ -42,6 +42,17 @@ assertExactFit(4000, 3000, 1080, 1080);
 assertExactFit(4000, 2250, 1920, 1080);
 assertExactFit(3508, 2480, 2480, 3508);
 
+for (const mode of ["fit", "fill", "stretch", "exact"]) {
+  const plan = computeResizePlan(1600, 2200, {
+    width: 1440,
+    height: 1800,
+    mode,
+    allowUpscale: false
+  });
+  assert.equal(plan.outWidth, 1440);
+  assert.equal(plan.outHeight, 1800);
+}
+
 assert.deepEqual(
   computeResizePlan(4000, 2000, {
     width: 1000,

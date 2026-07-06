@@ -7,7 +7,7 @@ const SUPPORTED_ORIGINAL_TYPES = new Set(["image/jpeg", "image/png", "image/webp
 
 const encoder = new TextEncoder();
 
-export function computeResizePlan(sourceWidth, sourceHeight, options) {
+export function computeResizePlan(sourceWidth, sourceHeight, options = {}) {
   const width = normalizePlanDimension(options.width, "Width");
   const height = normalizePlanDimension(options.height, "Height");
   if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) || sourceWidth < 1 || sourceHeight < 1) {
@@ -15,19 +15,20 @@ export function computeResizePlan(sourceWidth, sourceHeight, options) {
   }
   if (!width && !height) throw new Error("Set width, height, or both.");
 
-  const mode = options.mode;
-  if ((mode === "fill" || mode === "stretch") && (!width || !height)) {
-    throw new Error("Fill and stretch need both width and height.");
+  const mode = options.mode || "fit";
+  const exactMode = mode === "stretch" || mode === "exact";
+  if ((mode === "fill" || exactMode) && (!width || !height)) {
+    throw new Error("Fill, stretch, and exact resize need both width and height.");
   }
 
-  if (mode === "stretch") {
+  if (exactMode) {
     return { outWidth: width, outHeight: height, dx: 0, dy: 0, drawWidth: width, drawHeight: height };
   }
 
   if (mode === "fill") {
     const scale = Math.max(width / sourceWidth, height / sourceHeight);
-    const drawWidth = Math.round(sourceWidth * scale);
-    const drawHeight = Math.round(sourceHeight * scale);
+    const drawWidth = Math.max(width, Math.ceil(sourceWidth * scale));
+    const drawHeight = Math.max(height, Math.ceil(sourceHeight * scale));
     return {
       outWidth: width,
       outHeight: height,
@@ -44,19 +45,18 @@ export function computeResizePlan(sourceWidth, sourceHeight, options) {
   if (!Number.isFinite(scale)) scale = 1;
   if (!options.allowUpscale) scale = Math.min(1, scale);
 
-  const drawWidth = Math.max(1, Math.round(sourceWidth * scale));
-  const drawHeight = Math.max(1, Math.round(sourceHeight * scale));
-  if (width && height) {
-    return {
-      outWidth: width,
-      outHeight: height,
-      dx: Math.round((width - drawWidth) / 2),
-      dy: Math.round((height - drawHeight) / 2),
-      drawWidth,
-      drawHeight
-    };
-  }
-  return { outWidth: drawWidth, outHeight: drawHeight, dx: 0, dy: 0, drawWidth, drawHeight };
+  const drawWidth = width ? Math.min(width, Math.max(1, Math.round(sourceWidth * scale))) : Math.max(1, Math.round(sourceWidth * scale));
+  const drawHeight = height ? Math.min(height, Math.max(1, Math.round(sourceHeight * scale))) : Math.max(1, Math.round(sourceHeight * scale));
+  const outWidth = width && height ? width : drawWidth;
+  const outHeight = width && height ? height : drawHeight;
+  return {
+    outWidth,
+    outHeight,
+    dx: Math.round((outWidth - drawWidth) / 2),
+    dy: Math.round((outHeight - drawHeight) / 2),
+    drawWidth,
+    drawHeight
+  };
 }
 
 function normalizePlanDimension(value, label) {
