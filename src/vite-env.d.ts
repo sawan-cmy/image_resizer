@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 declare module "react-compare-image" {
   import type { ComponentType } from "react";
 
@@ -12,3 +14,7 @@ declare module "react-compare-image" {
 }
 
 declare module "*.css";
+declare module "*?url" {
+  const url: string;
+  export default url;
+}

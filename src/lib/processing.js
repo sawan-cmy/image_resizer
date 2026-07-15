@@ -4,6 +4,431 @@ export const LARGE_DIMENSION_WARNING = 4096;
 export const MAX_CANVAS_PIXELS = 60000000;
 export const MAX_ENHANCE_PIXELS = 24000000;
 const SUPPORTED_ORIGINAL_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+export const MAX_PDF_PAGES = 100;
+export const MIN_TARGET_QUALITY = 0.45;
+const TARGET_COMPRESS_TYPES = new Set(["image/jpeg", "image/webp"]);
+
+export const RESIZE_PRESETS = [
+  {
+    id: "instagram-square",
+    label: "Instagram Square",
+    description: "1080 x 1080 for feed posts and square crops.",
+    settings: { width: 1080, height: 1080, mode: "fill", format: "image/jpeg", quality: 0.86 }
+  },
+  {
+    id: "instagram-portrait",
+    label: "Instagram Portrait",
+    description: "1080 x 1350 vertical feed image.",
+    settings: { width: 1080, height: 1350, mode: "fill", format: "image/jpeg", quality: 0.86 }
+  },
+  {
+    id: "youtube-thumbnail",
+    label: "YouTube Thumbnail",
+    description: "1280 x 720 wide thumbnail.",
+    settings: { width: 1280, height: 720, mode: "fill", format: "image/jpeg", quality: 0.88 }
+  },
+  {
+    id: "website-hero",
+    label: "Website Hero",
+    description: "1920 x 1080 web hero asset.",
+    settings: { width: 1920, height: 1080, mode: "fill", format: "image/webp", quality: 0.82 }
+  },
+  {
+    id: "blog-og",
+    label: "Blog / OG Image",
+    description: "1200 x 630 social preview image.",
+    settings: { width: 1200, height: 630, mode: "fill", format: "image/jpeg", quality: 0.86 }
+  },
+  {
+    id: "profile-photo",
+    label: "Profile Photo",
+    description: "800 x 800 avatar or headshot.",
+    settings: { width: 800, height: 800, mode: "fill", format: "image/jpeg", quality: 0.88 }
+  },
+  {
+    id: "lawyer-website-photo",
+    label: "Lawyer Website Photo",
+    description: "1200 x 1500 portrait for professional sites.",
+    settings: { width: 1200, height: 1500, mode: "fill", format: "image/jpeg", quality: 0.88 }
+  },
+  {
+    id: "document-upload",
+    label: "Document Upload",
+    description: "Small WebP/JPG-friendly file for forms and portals.",
+    settings: {
+      width: 1600,
+      height: null,
+      mode: "fit",
+      format: "image/webp",
+      quality: 0.76,
+      background: "#ffffff",
+      targetSize: { enabled: true, value: 500, unit: "KB" }
+    }
+  },
+  {
+    id: "custom",
+    label: "Custom",
+    description: "Keep the current editable settings.",
+    settings: {}
+  }
+];
+
+export const EXPORT_PROFILES = [
+  {
+    id: "website-optimized",
+    label: "Website Optimized",
+    description: "WebP around 80% for clean web delivery.",
+    settings: { format: "image/webp", quality: 0.8, targetSize: { enabled: false, value: 500, unit: "KB" } }
+  },
+  {
+    id: "maximum-quality",
+    label: "Maximum Quality",
+    description: "High-quality JPG/PNG output around 95%.",
+    settings: { quality: 0.95, targetSize: { enabled: false, value: 500, unit: "KB" } }
+  },
+  {
+    id: "smallest-size",
+    label: "Smallest Size",
+    description: "WebP with lower quality and a 200 KB target.",
+    settings: { format: "image/webp", quality: 0.62, targetSize: { enabled: true, value: 200, unit: "KB" } }
+  },
+  {
+    id: "document-pdf",
+    label: "Document PDF",
+    description: "White background and PDF-friendly JPG pages.",
+    settings: { format: "image/jpeg", quality: 0.86, background: "#ffffff", outputType: "pdf", targetSize: { enabled: false, value: 500, unit: "KB" } }
+  },
+  {
+    id: "form-upload",
+    label: "Form Upload",
+    description: "Small WebP/JPG output for upload portals.",
+    settings: { format: "image/webp", quality: 0.72, background: "#ffffff", targetSize: { enabled: true, value: 500, unit: "KB" } }
+  },
+  {
+    id: "transparent-png",
+    label: "Transparent PNG",
+    description: "PNG output with transparency preserved when possible.",
+    settings: { format: "image/png", quality: 1, targetSize: { enabled: false, value: 500, unit: "KB" } }
+  }
+];
+
+export const TARGET_SIZE_PRESETS = [
+  { label: "100 KB", value: 100, unit: "KB" },
+  { label: "200 KB", value: 200, unit: "KB" },
+  { label: "500 KB", value: 500, unit: "KB" },
+  { label: "1 MB", value: 1, unit: "MB" }
+];
+
+export const PDF_RENDER_QUALITIES = [
+  { id: "low", label: "Low / 100 DPI", dpi: 100 },
+  { id: "balanced", label: "Balanced / 150 DPI", dpi: 150 },
+  { id: "high", label: "High / 200 DPI", dpi: 200 }
+];
+
+export const RENAME_TEMPLATES = [
+  { id: "{original}-resized", label: "{original}-resized" },
+  { id: "image-{number}", label: "image-{number}" },
+  { id: "{date}-{number}", label: "{date}-{number}" },
+  { id: "{original}-{width}x{height}", label: "{original}-{width}x{height}" },
+  { id: "{prefix}{number}{suffix}", label: "custom prefix/suffix" },
+  { id: "custom", label: "custom template" }
+];
+
+const STORAGE_KEYS = {
+  presets: "bulk-image-studio.presets.v1",
+  lastSettings: "bulk-image-studio.last-settings.v1",
+  summaries: "bulk-image-studio.summaries.v1",
+  preferences: "bulk-image-studio.preferences.v1"
+};
+
+export function applyResizePreset(options, presetId) {
+  const preset = RESIZE_PRESETS.find((item) => item.id === presetId) || RESIZE_PRESETS.at(-1);
+  return mergeSettings(options, preset?.settings || {});
+}
+
+export function applyExportProfile(options, profileId) {
+  const profile = EXPORT_PROFILES.find((item) => item.id === profileId);
+  if (!profile) return { ...options };
+  const next = mergeSettings(options, profile.settings);
+  if (profileId === "maximum-quality" && options.format !== "image/png") next.format = "image/jpeg";
+  return next;
+}
+
+function mergeSettings(options, patch) {
+  return {
+    ...options,
+    ...patch,
+    targetSize: patch.targetSize ? { ...options.targetSize, ...patch.targetSize } : options.targetSize,
+    nameTemplate: patch.nameTemplate || options.nameTemplate,
+    customNameTemplate: patch.customNameTemplate || options.customNameTemplate
+  };
+}
+
+export function parsePdfPageRange(input, pageCount, maxPages = MAX_PDF_PAGES) {
+  const total = normalizePositiveInteger(pageCount, "PDF page count");
+  const limit = Math.min(total, normalizePositiveInteger(maxPages, "Maximum PDF pages"));
+  const text = String(input || "all").trim().toLowerCase();
+  if (text === "all" || text === "*") return range(1, limit);
+  if (text === "first") return [1];
+
+  const pages = [];
+  const seen = new Set();
+  for (const rawPart of text.split(",")) {
+    const part = rawPart.trim();
+    if (!part) continue;
+    const match = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    if (!match) throw new Error(`Invalid PDF page range: ${input}`);
+    const start = Number(match[1]);
+    const end = Number(match[2] || match[1]);
+    if (start < 1 || end < start || end > total) throw new Error(`PDF page range must stay within 1-${total}.`);
+    for (let page = start; page <= end; page += 1) {
+      if (seen.has(page)) continue;
+      seen.add(page);
+      pages.push(page);
+      if (pages.length > limit) throw new Error(`PDF imports are limited to ${limit} pages at a time.`);
+    }
+  }
+  if (!pages.length) throw new Error("Choose at least one PDF page.");
+  return pages;
+}
+
+function range(start, end) {
+  return Array.from({ length: Math.max(0, end - start + 1) }, (_, index) => start + index);
+}
+
+function normalizePositiveInteger(value, label) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1) throw new Error(`${label} must be a positive integer.`);
+  return number;
+}
+
+export function targetSizeToBytes(targetSize) {
+  if (!targetSize?.enabled) return null;
+  const value = Number(targetSize.value);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.round(value * (targetSize.unit === "MB" ? 1024 * 1024 : 1024));
+}
+
+export async function findTargetQuality({ targetBytes, initialQuality = 0.82, minQuality = MIN_TARGET_QUALITY, attempts = 7, encode }) {
+  if (typeof encode !== "function") throw new Error("A target-size encoder is required.");
+  const target = Number(targetBytes);
+  const ceiling = clampQuality(initialQuality);
+  const floor = Math.min(ceiling, clampQuality(minQuality));
+  if (!Number.isFinite(target) || target <= 0) {
+    const blob = await encode(ceiling);
+    return { blob, quality: ceiling, reached: true, warnings: [] };
+  }
+
+  const first = await encode(ceiling);
+  if (first.size <= target) return { blob: first, quality: ceiling, reached: true, warnings: [] };
+
+  const lowest = await encode(floor);
+  if (lowest.size > target) {
+    return {
+      blob: lowest,
+      quality: floor,
+      reached: false,
+      warnings: [`Could not reach ${formatBytes(target)} without dropping below ${Math.round(floor * 100)}% quality.`]
+    };
+  }
+
+  let low = floor;
+  let high = ceiling;
+  let bestBlob = lowest;
+  let bestQuality = floor;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const quality = (low + high) / 2;
+    const blob = await encode(quality);
+    if (blob.size <= target) {
+      bestBlob = blob;
+      bestQuality = quality;
+      low = quality;
+    } else {
+      high = quality;
+    }
+  }
+  return { blob: bestBlob, quality: bestQuality, reached: true, warnings: [] };
+}
+
+export async function compressCanvasToTarget(canvas, mime, options = {}) {
+  const quality = clampQuality(options.quality ?? 0.82);
+  const targetBytes = targetSizeToBytes(options.targetSize);
+  if (!targetBytes || !TARGET_COMPRESS_TYPES.has(mime)) {
+    const blob = await canvasToBlob(canvas, mime, quality);
+    const warnings = targetBytes && !TARGET_COMPRESS_TYPES.has(mime) ? ["Target file size works with JPG/WebP. PNG exported normally."] : [];
+    return { blob, quality, warnings, reachedTarget: !warnings.length };
+  }
+  const result = await findTargetQuality({
+    targetBytes,
+    initialQuality: quality,
+    minQuality: options.minQuality ?? MIN_TARGET_QUALITY,
+    encode: (nextQuality) => canvasToBlob(canvas, mime, nextQuality)
+  });
+  return { blob: result.blob, quality: result.quality, warnings: result.warnings, reachedTarget: result.reached };
+}
+
+function clampQuality(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0.82;
+  return Math.min(1, Math.max(0.01, number));
+}
+
+export function generateOutputName(options) {
+  const extension = extensionForMime(options.mime);
+  const original = sanitizeFileNamePart(String(options.originalName || "image").replace(/\.[^.]+$/, "")) || "image";
+  const existing = new Set((options.existing || []).map((entry) => String(entry.name || entry).toLowerCase()));
+  const number = Math.max(1, Number(options.number) || 1);
+  const width = Math.max(1, Math.round(Number(options.width) || 1));
+  const height = Math.max(1, Math.round(Number(options.height) || 1));
+  const date = formatDateToken(options.date || new Date());
+  const prefix = sanitizeFileNamePart(options.prefix || "");
+  const suffix = sanitizeFileNamePart(options.suffix || "");
+  const template = options.template === "custom" ? options.customTemplate : options.template;
+  const pattern = String(template || "{original}-{suffix}");
+  const stem = sanitizeFileNamePart(
+    pattern
+      .replaceAll("{original}", original)
+      .replaceAll("{number}", String(number).padStart(3, "0"))
+      .replaceAll("{date}", date)
+      .replaceAll("{width}", String(width))
+      .replaceAll("{height}", String(height))
+      .replaceAll("{prefix}", prefix)
+      .replaceAll("{suffix}", suffix || "resized")
+  )
+    .replace(/-+\./g, ".")
+    .replace(/^-+|-+$/g, "") || original;
+
+  let candidate = `${stem}.${extension}`;
+  if (!existing.has(candidate.toLowerCase())) return candidate;
+  let index = 2;
+  while (existing.has(`${stem}-${index}.${extension}`.toLowerCase())) index += 1;
+  return `${stem}-${index}.${extension}`;
+}
+
+export function sanitizeFileNamePart(value) {
+  return String(value || "")
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+|\.+$/g, "");
+}
+
+function formatDateToken(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return new Date().toISOString().slice(0, 10);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function calculateProcessingSummary(input) {
+  const items = input?.items || [];
+  const processed = items.filter((item) => item.status === "done");
+  const failed = items.filter((item) => item.status === "error");
+  const totalOriginalBytes = items.reduce((total, item) => total + (Number(item.originalBytes ?? item.fileSize) || 0), 0);
+  const totalOutputBytes = processed.reduce((total, item) => total + (Number(item.outputBytes ?? item.bytes) || 0), 0);
+  const totalSavedBytes = Math.max(0, totalOriginalBytes - totalOutputBytes);
+  const reductionPercent = totalOriginalBytes ? Math.round((totalSavedBytes / totalOriginalBytes) * 1000) / 10 : 0;
+  const startedAt = Number(input?.startedAt) || Date.now();
+  const endedAt = Number(input?.endedAt) || Date.now();
+  return {
+    id: input?.id || `summary-${endedAt}`,
+    createdAt: new Date(endedAt).toISOString(),
+    processedCount: processed.length,
+    failedCount: failed.length,
+    totalOriginalBytes,
+    totalOutputBytes,
+    totalSavedBytes,
+    reductionPercent,
+    processingTimeMs: Math.max(0, endedAt - startedAt),
+    outputType: input?.outputType || "zip",
+    presetLabel: input?.presetLabel || "Custom",
+    profileLabel: input?.profileLabel || "Custom",
+    packageBytes: Number(input?.packageBytes) || totalOutputBytes,
+    warnings: Array.from(new Set([...(input?.warnings || []), ...items.flatMap((item) => item.warnings || [])]))
+  };
+}
+
+export function savePreset(name, settings) {
+  const storage = getStorage();
+  if (!storage) return null;
+  const presets = listPresets();
+  const preset = {
+    id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    name: String(name || "Untitled preset").trim() || "Untitled preset",
+    settings,
+    createdAt: new Date().toISOString()
+  };
+  storage.setItem(STORAGE_KEYS.presets, JSON.stringify([preset, ...presets].slice(0, 40)));
+  return preset;
+}
+
+export function loadPreset(id) {
+  return listPresets().find((preset) => preset.id === id)?.settings || null;
+}
+
+export function deletePreset(id) {
+  const storage = getStorage();
+  if (!storage) return;
+  storage.setItem(STORAGE_KEYS.presets, JSON.stringify(listPresets().filter((preset) => preset.id !== id)));
+}
+
+export function listPresets() {
+  return readStorageArray(STORAGE_KEYS.presets);
+}
+
+export function getLastSettings() {
+  return readStorageObject(STORAGE_KEYS.lastSettings);
+}
+
+export function saveLastSettings(settings) {
+  const storage = getStorage();
+  if (storage) storage.setItem(STORAGE_KEYS.lastSettings, JSON.stringify(settings));
+}
+
+export function getRecentSummaries() {
+  return readStorageArray(STORAGE_KEYS.summaries);
+}
+
+export function saveProcessingSummary(summary) {
+  const storage = getStorage();
+  if (!storage || !summary) return;
+  const next = [summary, ...getRecentSummaries().filter((item) => item.id !== summary.id)].slice(0, 10);
+  storage.setItem(STORAGE_KEYS.summaries, JSON.stringify(next));
+}
+
+export function getUiPreferences() {
+  return readStorageObject(STORAGE_KEYS.preferences);
+}
+
+export function saveUiPreferences(preferences) {
+  const storage = getStorage();
+  if (storage) storage.setItem(STORAGE_KEYS.preferences, JSON.stringify(preferences || {}));
+}
+
+function readStorageArray(key) {
+  const value = readStorageObject(key);
+  return Array.isArray(value) ? value : [];
+}
+
+function readStorageObject(key) {
+  const storage = getStorage();
+  if (!storage) return null;
+  try {
+    return JSON.parse(storage.getItem(key) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function getStorage() {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 const encoder = new TextEncoder();
 
@@ -604,16 +1029,19 @@ export async function resizeFile(file, options) {
   }
 
   throwIfAborted(options.signal);
-  const blob = await canvasToBlob(canvas, mime, options.quality);
-  const pdfBlob = options.outputType === "zip" ? null : await canvasToPdfJpegBlob(canvas, options.background, options.quality);
+  const encoded = await compressCanvasToTarget(canvas, mime, options);
+  const pdfEncoded = options.outputType === "zip" ? null : await canvasToPdfJpegBlob(canvas, options.background, encoded.quality, options);
+  const warnings = [...encoded.warnings, ...(pdfEncoded?.warnings || [])];
   return {
-    bytes: new Uint8Array(await blob.arrayBuffer()),
-    pdfBytes: pdfBlob ? new Uint8Array(await pdfBlob.arrayBuffer()) : null,
+    bytes: new Uint8Array(await encoded.blob.arrayBuffer()),
+    pdfBytes: pdfEncoded ? new Uint8Array(await pdfEncoded.blob.arrayBuffer()) : null,
     mime,
     sourceWidth,
     sourceHeight,
     outWidth: plan.outWidth,
-    outHeight: plan.outHeight
+    outHeight: plan.outHeight,
+    quality: encoded.quality,
+    warnings
   };
 }
 export async function createDownloadBlob(imageEntries, pdfEntries, outputType, suffix) {
@@ -665,7 +1093,7 @@ function loadImageElement(file) {
   });
 }
 
-function canvasToPdfJpegBlob(canvas, background, quality) {
+function canvasToPdfJpegBlob(canvas, background, quality, options = {}) {
   const pdfCanvas = document.createElement("canvas");
   pdfCanvas.width = canvas.width;
   pdfCanvas.height = canvas.height;
@@ -673,7 +1101,7 @@ function canvasToPdfJpegBlob(canvas, background, quality) {
   context.fillStyle = background || "#ffffff";
   context.fillRect(0, 0, pdfCanvas.width, pdfCanvas.height);
   context.drawImage(canvas, 0, 0);
-  return canvasToBlob(pdfCanvas, "image/jpeg", quality);
+  return compressCanvasToTarget(pdfCanvas, "image/jpeg", { ...options, quality });
 }
 function canvasToBlob(canvas, mime, quality) {
   return new Promise((resolve, reject) => {
@@ -693,20 +1121,34 @@ function resolveMime(sourceType, selectedType) {
   return SUPPORTED_ORIGINAL_TYPES.has(sourceType) ? sourceType : "image/jpeg";
 }
 
-export function makeOutputName(originalName, mime, suffix, existing) {
-  const extension = extensionForMime(mime);
-  const base = originalName.replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]+/g, "-") || "image";
-  const wanted = `${base}-${suffix}.${extension}`;
-  const used = new Set(existing.map((entry) => entry.name.toLowerCase()));
-  if (!used.has(wanted.toLowerCase())) return wanted;
-
-  let index = 2;
-  let candidate = `${base}-${suffix}-${index}.${extension}`;
-  while (used.has(candidate.toLowerCase())) {
-    index += 1;
-    candidate = `${base}-${suffix}-${index}.${extension}`;
+export function makeOutputName(originalName, mime, namingOrSuffix, existing = [], context = {}) {
+  if (namingOrSuffix && typeof namingOrSuffix === "object") {
+    return generateOutputName({
+      originalName,
+      mime,
+      existing,
+      template: namingOrSuffix.nameTemplate,
+      customTemplate: namingOrSuffix.customNameTemplate,
+      prefix: namingOrSuffix.namePrefix,
+      suffix: namingOrSuffix.suffix,
+      number: Number(namingOrSuffix.startNumber || 1) + Number(context.index || 0),
+      width: context.width,
+      height: context.height,
+      date: context.date
+    });
   }
-  return candidate;
+
+  return generateOutputName({
+    originalName,
+    mime,
+    existing,
+    template: "{original}-{suffix}",
+    suffix: namingOrSuffix || "resized",
+    number: Number(context.index || 0) + 1,
+    width: context.width,
+    height: context.height,
+    date: context.date
+  });
 }
 
 function extensionForMime(mime) {
@@ -809,3 +1251,8 @@ function writeU32(target, offset, value) {
   target[offset + 2] = (value >>> 16) & 0xff;
   target[offset + 3] = (value >>> 24) & 0xff;
 }
+
+
+
+
+

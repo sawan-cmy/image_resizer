@@ -1,0 +1,13 @@
+{
+  "name": "Bulk Image Studio",
+  "short_name": "Image Studio",
+  "description": "Local-first browser studio for batch image resizing, compression, enhancement, and PDF page conversion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f6f7",
+  "theme_color": "#171717",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "/favicon.ico", "sizes": "48x48", "type": "image/x-icon" }
+  ]
+}

@@ -1,16 +1,107 @@
 import assert from "node:assert/strict";
 import {
+  EXPORT_PROFILES,
+  RESIZE_PRESETS,
   applyAutoContrast,
   applyBrightnessContrast,
   applyDocumentClean,
+  applyExportProfile,
+  applyResizePreset,
   applySharpen,
+  calculateProcessingSummary,
   computeResizePlan,
   createPdf,
   createZip,
   crc32,
-  enhanceImageData
+  deletePreset,
+  enhanceImageData,
+  findTargetQuality,
+  generateOutputName,
+  getLastSettings,
+  listPresets,
+  parsePdfPageRange,
+  saveLastSettings,
+  savePreset
 } from "../app.js";
 
+
+const baseOptions = {
+  width: 1200,
+  height: 1200,
+  mode: "fit",
+  format: "original",
+  quality: 0.82,
+  targetSize: { enabled: false, value: 500, unit: "KB" }
+};
+
+assert.ok(RESIZE_PRESETS.some((preset) => preset.id === "instagram-square"));
+assert.ok(EXPORT_PROFILES.some((profile) => profile.id === "website-optimized"));
+assert.equal(applyResizePreset(baseOptions, "instagram-square").width, 1080);
+assert.equal(applyResizePreset(baseOptions, "instagram-square").height, 1080);
+assert.equal(applyExportProfile(baseOptions, "website-optimized").format, "image/webp");
+assert.equal(applyExportProfile({ ...baseOptions, format: "image/webp" }, "maximum-quality").format, "image/jpeg");
+
+assert.deepEqual(parsePdfPageRange("first", 12), [1]);
+assert.deepEqual(parsePdfPageRange("1-3, 3, 5", 12), [1, 2, 3, 5]);
+assert.equal(parsePdfPageRange("all", 150).length, 100);
+assert.throws(() => parsePdfPageRange("4-2", 12), /range/);
+
+const targetResult = await findTargetQuality({
+  targetBytes: 500,
+  initialQuality: 0.9,
+  minQuality: 0.45,
+  encode: async (quality) => ({ size: Math.round(1000 * quality) })
+});
+assert.ok(targetResult.blob.size <= 500);
+assert.ok(targetResult.quality >= 0.45);
+const impossibleTarget = await findTargetQuality({ targetBytes: 10, encode: async (quality) => ({ size: Math.round(1000 * quality) }) });
+assert.equal(impossibleTarget.reached, false);
+
+assert.equal(
+  generateOutputName({ originalName: "my:image.png", mime: "image/webp", template: "{original}-{width}x{height}", width: 1200, height: 1500 }),
+  "my-image-1200x1500.webp"
+);
+assert.equal(
+  generateOutputName({ originalName: "photo.jpg", mime: "image/jpeg", template: "image-{number}", number: 7 }),
+  "image-007.jpg"
+);
+assert.equal(
+  generateOutputName({ originalName: "photo.jpg", mime: "image/png", template: "{date}-{number}", number: 1, date: new Date("2026-07-07T00:00:00Z") }),
+  "2026-07-07-001.png"
+);
+
+const summary = calculateProcessingSummary({
+  items: [
+    { status: "done", originalBytes: 1000, outputBytes: 400 },
+    { status: "error", originalBytes: 1000, warnings: ["bad file"] }
+  ],
+  startedAt: 100,
+  endedAt: 1100,
+  outputType: "zip",
+  presetLabel: "Custom",
+  profileLabel: "Website Optimized"
+});
+assert.equal(summary.processedCount, 1);
+assert.equal(summary.failedCount, 1);
+assert.equal(summary.totalSavedBytes, 1600);
+assert.equal(summary.reductionPercent, 80);
+assert.equal(summary.processingTimeMs, 1000);
+assert.deepEqual(summary.warnings, ["bad file"]);
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (key) => store.get(key) ?? null,
+  setItem: (key, value) => store.set(key, String(value)),
+  removeItem: (key) => store.delete(key),
+  clear: () => store.clear()
+};
+saveLastSettings(baseOptions);
+assert.equal(getLastSettings().width, 1200);
+const saved = savePreset("Tiny", { ...baseOptions, width: 64 });
+assert.equal(listPresets().length, 1);
+assert.equal(listPresets()[0].name, "Tiny");
+deletePreset(saved.id);
+assert.equal(listPresets().length, 0);
 const sample = new TextEncoder().encode("123456789");
 assert.equal(crc32(sample), 0xcbf43926);
 
@@ -119,3 +210,4 @@ assert.ok(pdfText.startsWith("%PDF-1.4"));
 assert.ok(pdfText.includes("/Count 1"));
 assert.ok(pdfText.includes("/DCTDecode"));
 console.log("selfcheck passed");
+

@@ -1,3 +1,5 @@
 .vercel
 AGENTS.md
 CODEX.md
+node_modules/
+*.log
